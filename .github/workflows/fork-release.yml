@@ -102,17 +102,18 @@ jobs:
         if: steps.version.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          REPO: ${{ github.repository }}
           SHA: ${{ steps.version.outputs.sha }}
           BASE: ${{ steps.version.outputs.base }}
           VERSION: ${{ steps.version.outputs.version }}
           PREV: ${{ steps.version.outputs.prev }}
         run: |
-          notes_args=()
           notes="본가 v${BASE} 기반."
+          gen_args=(-f "tag_name=v${VERSION}" -f "target_commitish=${SHA}")
           if [ -n "$PREV" ]; then
-            notes_args=(--notes-start-tag "$PREV")
+            gen_args+=(-f "previous_tag_name=${PREV}")
             # Upstream's commits merged since the previous release: Fork Sync merges them, so they
-            # are no pull requests of this fork and --generate-notes leaves them out.
+            # are no pull requests of this fork and GitHub's generated notes leave them out.
             pulls=https://github.com/OverlayPlugin/OverlayPlugin/pull
             git fetch -q https://github.com/OverlayPlugin/OverlayPlugin.git main
             upbase=$(git merge-base "$SHA" FETCH_HEAD)
@@ -122,8 +123,15 @@ jobs:
               notes+=$'\n\n## 본가에서 들어온 변경\n'"$upstream"
             fi
           fi
+          # This fork's pull requests as GitHub lists them, shortened for the ACT update dialog
+          # (a Korean heading, "(#N)" links instead of "by @user in <url>").
+          prs=$(gh api "repos/${REPO}/releases/generate-notes" "${gen_args[@]}" --jq .body |
+            sed -E \
+              -e "s|^## What's Changed\$|## 포크 변경|" \
+              -e 's|^\* (.*) by @[^ ]+ in (https://[^ ]+/pull/([0-9]+))$|* \1 ([#\3](\2))|' \
+              -e 's|^\*\*Full Changelog\*\*: (https://[^ ]+)$|[전체 변경 비교](\1)|')
+          notes+=$'\n\n'"$prs"
           gh release create "v${VERSION}" "out/OverlayPlugin-${VERSION}.zip" \
             --target "$SHA" \
             --title "$VERSION" \
-            --notes "$notes" \
-            --generate-notes "${notes_args[@]}"
+            --notes "$notes"
