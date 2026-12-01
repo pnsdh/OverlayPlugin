@@ -108,11 +108,22 @@ jobs:
           PREV: ${{ steps.version.outputs.prev }}
         run: |
           notes_args=()
+          notes="본가 v${BASE} 기반."
           if [ -n "$PREV" ]; then
             notes_args=(--notes-start-tag "$PREV")
+            # Upstream's commits merged since the previous release: Fork Sync merges them, so they
+            # are no pull requests of this fork and --generate-notes leaves them out.
+            pulls=https://github.com/OverlayPlugin/OverlayPlugin/pull
+            git fetch -q https://github.com/OverlayPlugin/OverlayPlugin.git main
+            upbase=$(git merge-base "$SHA" FETCH_HEAD)
+            upstream=$(git log --no-merges --format='* %s' "$upbase" --not "$PREV" |
+              sed -E 's|\(#([0-9]+)\)$|([#\1]('"$pulls"'/\1))|')
+            if [ -n "$upstream" ]; then
+              notes+=$'\n\n## 본가에서 들어온 변경\n'"$upstream"
+            fi
           fi
           gh release create "v${VERSION}" "out/OverlayPlugin-${VERSION}.zip" \
             --target "$SHA" \
             --title "$VERSION" \
-            --notes "본가 v${BASE} 기반." \
+            --notes "$notes" \
             --generate-notes "${notes_args[@]}"
