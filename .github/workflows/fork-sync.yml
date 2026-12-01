@@ -8,7 +8,9 @@ name: Fork Sync
 
 on:
   schedule:
-    - cron: '47 */2 * * *'
+    # Once a day (06:xx KST): GitHub turned Actions off on this fork twice while it ran every
+    # two hours (2026-10, 2026-11); run it by hand for anything sooner.
+    - cron: '47 21 * * *'
   workflow_dispatch:
 
 jobs:
